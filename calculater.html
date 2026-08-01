@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Beautiful Calculator</title>
+  <style>
+    :root{
+      --bg:#0f1724;
+      --panel:#0b1220;
+      --glass: rgba(255,255,255,0.04);
+      --accent:#7c5cff;
+      --accent-2:#00d4ff;
+      --muted:rgba(255,255,255,0.6);
+      --danger:#ff6b6b;
+      --shadow: 0 6px 18px rgba(2,6,23,0.6);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0; background:linear-gradient(135deg,var(--bg),#071026 60%);
+      display:grid; place-items:center; padding:32px; color:#fff;
+    }
+    .container{
+      width:min(420px,96%); background:linear-gradient(180deg, rgba(255,255,255,0.03), rgba(255,255,255,0.02));
+      border-radius:18px; padding:20px; box-shadow:var(--shadow); backdrop-filter: blur(8px);
+    }
+    .brand{display:flex;align-items:center;gap:12px;margin-bottom:12px}
+    .logo{width:46px;height:46px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent-2));display:grid;place-items:center;font-weight:700}
+    .brand h1{font-size:16px;margin:0}
+    .brand p{margin:0;font-size:12px;color:var(--muted)}
+
+    .calc{
+      background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));
+      border-radius:14px; padding:18px; display:grid; gap:14px;
+    }
+    .display{
+      background:var(--panel); padding:14px; border-radius:10px; display:flex; flex-direction:column; gap:6px;
+    }
+    .prev{color:var(--muted); font-size:13px; min-height:16px; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+    .current{font-size:28px; text-align:right; font-weight:600; word-break:break-all}
+
+    .keys{display:grid; grid-template-columns:repeat(4,1fr); gap:10px}
+    button.key{
+      padding:16px; border-radius:10px; border:0; background:var(--glass); color:inherit; font-size:16px; cursor:pointer;
+      transition:transform .08s ease, box-shadow .08s ease; box-shadow: 0 4px 10px rgba(2,6,23,0.45);
+    }
+    button.key:active{transform:translateY(2px)}
+    button.op{background:linear-gradient(135deg,var(--accent),var(--accent-2)); color:#071026; font-weight:600}
+    button.wide{grid-column:span 2}
+    button.danger{background:linear-gradient(135deg,#ff8a8a,#ff6b6b); color:#210909}
+
+    .footer{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font-size:12px;color:var(--muted)}
+
+    @media (max-width:420px){ .current{font-size:22px} .logo{width:40px;height:40px} }
+  </style>
+</head>
+<body>
+  <div class="container" role="application" aria-label="Calculator">
+    <div class="brand">
+      <div class="logo">C</div>
+      <div>
+        <h1>Calc — Beautiful</h1>
+        <p>Fast, responsive, and elegant calculator</p>
+      </div>
+    </div>
+
+    <div class="calc">
+      <div class="display" aria-live="polite">
+        <div id="prev" class="prev" aria-hidden="true"></div>
+        <div id="curr" class="current">0</div>
+      </div>
+
+      <div class="keys">
+        <button class="key danger" data-action="clear">C</button>
+        <button class="key" data-action="back">DEL</button>
+        <button class="key" data-value="%">%</button>
+        <button class="key op" data-value="/">÷</button>
+
+        <button class="key" data-value="7">7</button>
+        <button class="key" data-value="8">8</button>
+        <button class="key" data-value="9">9</button>
+        <button class="key op" data-value="*">×</button>
+
+        <button class="key" data-value="4">4</button>
+        <button class="key" data-value="5">5</button>
+        <button class="key" data-value="6">6</button>
+        <button class="key op" data-value="-">−</button>
+
+        <button class="key" data-value="1">1</button>
+        <button class="key" data-value="2">2</button>
+        <button class="key" data-value="3">3</button>
+        <button class="key op" data-value="+">+</button>
+
+        <button class="key" data-action="negate">±</button>
+        <button class="key" data-value="0">0</button>
+        <button class="key" data-value=".">.</button>
+        <button class="key wide op" data-action="evaluate">=</button>
+      </div>
+
+      <div class="footer">
+        <div>Tip: Use keyboard to type numbers and operations</div>
+        <div>&copy; 2026</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function(){
+      const prevEl = document.getElementById('prev');
+      const currEl = document.getElementById('curr');
+      const keys = document.querySelectorAll('.key');
+      let expression = '';
+      let lastResult = null;
+
+      function sanitizeForEval(expr){
+        // Replace UI chars with JS equivalents
+        return expr.replace(/÷/g,'/').replace(/×/g,'*').replace(/−/g,'-');
+      }
+
+      function render(){
+        prevEl.textContent = expression || '';
+        currEl.textContent = lastResult !== null ? String(lastResult) : (expression || '0');
+      }
+
+      function append(value){
+        // Prevent multiple dots in a number
+        if(value === '.'){
+          const parts = expression.split(/[^0-9.]/);
+          const last = parts[parts.length-1] || '';
+          if(last.includes('.')) return;
+        }
+        // Replace leading zero when appropriate
+        if(expression === '0' && /[0-9]/.test(value)) expression = value;
+        else expression += value;
+        lastResult = null;
+        render();
+      }
+
+      function clearAll(){ expression=''; lastResult=null; render(); }
+      function backspace(){ expression = expression.slice(0,-1); render(); }
+
+      function negate(){
+        if(!expression) return;
+        // try to negate the last number
+        const m = expression.match(/(.*?)(-?\d*\.?\d+)$/);
+        if(m){
+          const head = m[1]; const num = m[2];
+          if(num.startsWith('-')) expression = head + num.slice(1);
+          else expression = head + '-' + num;
+        }
+        render();
+      }
+
+      function evaluate(){
+        if(!expression) return;
+        try{
+          const safe = sanitizeForEval(expression);
+          // Support percentage: convert 'x%' to (x/100)
+          const percentHandled = safe.replace(/(\d+(?:\.\d+)?)%/g, '($1/100)');
+          const fn = new Function('return ' + percentHandled);
+          const res = fn();
+          if(typeof res === 'number' && isFinite(res)){
+            lastResult = Math.round((res + Number.EPSILON) * 1e12) / 1e12;
+            expression = String(lastResult);
+          } else {
+            lastResult = 'Error';
+          }
+        } catch(e){ lastResult = 'Error' }
+        render();
+      }
+
+      keys.forEach(k=>{
+        k.addEventListener('click', ()=>{
+          const v = k.dataset.value;
+          const a = k.dataset.action;
+          if(a === 'clear') clearAll();
+          else if(a === 'back') backspace();
+          else if(a === 'negate') negate();
+          else if(a === 'evaluate') evaluate();
+          else if(v) append(v);
+        })
+      });
+
+      // Keyboard support
+      window.addEventListener('keydown', (e)=>{
+        if(e.key === 'Enter') { e.preventDefault(); evaluate(); return; }
+        if(e.key === 'Backspace') { e.preventDefault(); backspace(); return; }
+        if(e.key.toLowerCase() === 'c' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearAll(); return; }
+        const allowed = '0123456789.+-*/%';
+        if(allowed.includes(e.key)){
+          append(e.key);
+        }
+      });
+
+      // initialize
+      render();
+    })();
+  </script>
+</body>
+</html>
